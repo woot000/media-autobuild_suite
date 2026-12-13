@@ -23,6 +23,7 @@ suiteMode=no
 while true; do
     case $1 in
     --cpuCount=* ) cpuCount=${1#*=} && shift ;;
+    --msysEnv=* ) msysEnv=${1#*=} && shift ;;
     --mp4box=* ) mp4box=${1#*=} && shift ;;
     --rtmpdump=* ) rtmpdump=${1#*=} && shift ;;
     --vpx=* ) vpx=${1#*=} && shift ;;
@@ -111,7 +112,7 @@ cd_safe "$LOCALBUILDDIR"
 source /local64/etc/profile2.local
 
 set_title
-do_simple_print -p '\n\t'"${orange}Starting $bits compilation of all tools$reset"
+do_simple_print -p '\n\t'"${orange}Starting $MSYSTEM compilation of all tools$reset"
 [[ -f $HOME/custom_build_options ]] &&
     echo "Imported custom build options (unsupported)" &&
     source "$HOME"/custom_build_options
@@ -134,7 +135,7 @@ create_cmake_toolchain
 create_ab_ccache
 
 set_title "compiling global tools"
-do_simple_print -p '\n\t'"${orange}Starting $bits compilation of global tools${reset}"
+do_simple_print -p '\n\t'"${orange}Starting $MSYSTEM compilation of global tools${reset}"
 
 rust_wanted=false
 if [[ "$ripgrep|$rav1e|$dssim|$libavif|$dovitool|$hdr10plustool|$av1an" = *y* ]] ||
@@ -308,7 +309,7 @@ if [[ $gifski != n ]]; then
                 --disable-decoder="$(IFS=, ; echo "${audio_codecs[*]}")" \
                 --disable-demuxer="$(IFS=, ; echo "${image_demuxers[*]}"),image2pipe,yuv4mpegpipe"
             do_make && do_makeinstall
-            files_exist "${_check[@]}" && touch ../"build_successful${bits}_gifski"
+            files_exist "${_check[@]}" && touch ../"build_successful${MSYSTEM}_gifski"
             unset audio_codecs image_demuxers gifski_ffmpeg_opts
         fi
         old_PKG_CONFIG_PATH=$PKG_CONFIG_PATH
@@ -948,7 +949,7 @@ if [[ $exitearly = EE3 ]]; then
 fi
 
 set_title "compiling audio tools"
-do_simple_print -p '\n\t'"${orange}Starting $bits compilation of audio tools${reset}"
+do_simple_print -p '\n\t'"${orange}Starting $MSYSTEM compilation of audio tools${reset}"
 
 [[ $sox != n ]] && do_pacman_install wavpack
 if [[ $ffmpeg != no || $sox != n ]]; then
@@ -1144,7 +1145,7 @@ if [[ $ffmpeg != no ]] && enabled libcodec2; then
                 xargs -r sed -ri "s;((lsp|lpc)_to_(lpc|lsp));c2_\1;g"
         fi
         do_cmakeinstall -D{UNITTEST,INSTALL_EXAMPLES}=off \
-            -DCMAKE_INSTALL_BINDIR="$(pwd)/build-$bits/_bin"
+            -DCMAKE_INSTALL_BINDIR="$(pwd)/build-$MSYSTEM/_bin"
         # codec2 still builds c2enc and c2dec, but no longer installs them
         [[ $standalone = y ]] && do_install src/c2{enc,dec}.exe bin-audio/
         do_checkIfExist
@@ -1425,7 +1426,7 @@ if [[ $exitearly = EE4 ]]; then
 fi
 
 set_title "compiling video tools"
-do_simple_print -p '\n\t'"${orange}Starting $bits compilation of video tools${reset}"
+do_simple_print -p '\n\t'"${orange}Starting $MSYSTEM compilation of video tools${reset}"
 
 _deps=(gnutls.pc)
 _check=(librtmp.{a,pc})
@@ -1565,12 +1566,12 @@ if { [[ $rav1e = y ]] || [[ $libavif = y ]] || enabled librav1e; } &&
         PKG_CONFIG="$LOCALDESTDIR/bin/ab-pkg-config-static.bat" \
             log "install-rav1e-c" cargo capi install \
             --release --jobs "$cpuCount" --prefix="$LOCALDESTDIR" \
-            --destdir="$PWD/install-$bits"
+            --destdir="$PWD/install-$MSYSTEM"
 
-        do_install "$(find "install-$bits/" -name "librav1e.a")" lib/
-        do_install "$(find "install-$bits/" -name "rav1e.pc")" lib/pkgconfig/
+        do_install "$(find "install-$MSYSTEM/" -name "librav1e.a")" lib/
+        do_install "$(find "install-$MSYSTEM/" -name "rav1e.pc")" lib/pkgconfig/
         sed -i 's/\\/\//g' "$LOCALDESTDIR/lib/pkgconfig/rav1e.pc" >/dev/null 2>&1
-        do_install "$(find "install-$bits/" -name "rav1e")"/*.h include/rav1e/
+        do_install "$(find "install-$MSYSTEM/" -name "rav1e")"/*.h include/rav1e/
     fi
 
     do_checkIfExist
@@ -2050,7 +2051,7 @@ if [[ $x264 != no ]] ||
                     --disable-{programs,devices,filters,encoders,muxers,debug,sdl2,doc} --enable-gpl
             fi
             do_makeinstall
-            files_exist "${_check[@]}" && touch "build_successful${bits}_light"
+            files_exist "${_check[@]}" && touch "build_successful${MSYSTEM}_light"
             unset_extra_script
 
             _deps=("$zlib_dir"/lib/libz.a)
@@ -2762,7 +2763,7 @@ if [[ $ffmpeg != no ]]; then
             ffmpeg_cflags=$(sed -r 's/ (-O[1-3]|-mtune=\S+)//g' <<< "$CFLAGS")
 
         # shared
-        if [[ $ffmpeg != static ]] && [[ ! -f build_successful${bits}_shared ]]; then
+        if [[ $ffmpeg != static ]] && [[ ! -f build_successful${MSYSTEM}_shared ]]; then
             do_print_progress "Compiling ${bold}shared${reset} FFmpeg"
             do_uninstall bin-video/ffmpegSHARED "${_uninstall[@]}"
             [[ -f config.mak ]] && log "distclean" make distclean
@@ -2775,7 +2776,7 @@ if [[ $ffmpeg != no ]]; then
             sed -ri "s/ ?--($sedflags)=(\S+[^\" ]|'[^']+')//g" config.h
             do_make && do_makeinstall
             cd_safe ..
-            files_exist "${_check[@]}" && touch "build_successful${bits}_shared"
+            files_exist "${_check[@]}" && touch "build_successful${MSYSTEM}_shared"
         fi
 
         # static
@@ -3093,7 +3094,7 @@ if [[ $cyanrip = y ]]; then
                 --enable-filter=hdcd \
                 "${cyan_ffmpeg_opts[@]}"
             do_makeinstall
-            files_exist "${_check[@]}" && touch ../"build_successful${bits}_cyan"
+            files_exist "${_check[@]}" && touch ../"build_successful${MSYSTEM}_cyan"
         fi
         unset cyan_ffmpeg_opts
         PKG_CONFIG_PATH=$LOCALDESTDIR/opt/cyanffmpeg/lib/pkgconfig:$LOCALDESTDIR/opt/cyanffmpeg/share/pkgconfig:$PKG_CONFIG_PATH
@@ -3193,7 +3194,7 @@ if [[ $vlc = y ]] && pc_exists libavcodec libavformat libswscale; then
     fi
 fi
 
-do_simple_print -p "${orange}Finished $bits compilation of all tools${reset}"
+do_simple_print -p "${orange}Finished $MSYSTEM compilation of all tools${reset}"
 
 clean_suite
 if [[ -f $LOCALBUILDDIR/post_suite.sh ]]; then
