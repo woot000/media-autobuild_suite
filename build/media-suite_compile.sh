@@ -293,13 +293,15 @@ if [[ $gifski != n ]]; then
             do_uninstall "$LOCALDESTDIR"/opt/gifskiffmpeg
             [[ -f config.mak ]] && log "distclean" make distclean
             create_build_dir gifski
+            get_custom_flags userflags
             mapfile -t audio_codecs < <(
                 sed -n '/audio codecs/,/external libraries/p' ../libavcodec/allcodecs.c |
                 sed -n 's/^[^#]*extern.* *ff_\([^ ]*\)_decoder;/\1/p')
             mapfile -t image_demuxers < <(
                 sed -n '/image demuxers/,/external libraries/p' ../libavformat/allformats.c |
                 sed -n 's/^[^#]*extern.* *ff_\([^ ]*\)_demuxer;/\1/p')
-            config_path=.. do_configure "${FFMPEG_BASE_OPTS[@]}" \
+            ( [[ -n $userflags ]] && export "${userflags[@]}";
+                config_path=.. do_configure "${FFMPEG_BASE_OPTS[@]}" \
                 --prefix="$LOCALDESTDIR/opt/gifskiffmpeg" \
                 --enable-static --disable-shared --disable-programs \
                 --disable-autodetect --disable-everything \
@@ -308,10 +310,10 @@ if [[ $gifski != n ]]; then
                 --enable-filter=format,fps,scale --enable-protocol=file \
                 --disable-bsf=evc_frame_merge,media100_to_mjpegb,vp9_superframe_split \
                 --disable-decoder="$(IFS=, ; echo "${audio_codecs[*]}")" \
-                --disable-demuxer="$(IFS=, ; echo "${image_demuxers[*]}"),image2pipe,yuv4mpegpipe"
+                --disable-demuxer="$(IFS=, ; echo "${image_demuxers[*]}"),image2pipe,yuv4mpegpipe" )
             do_make && do_makeinstall
             files_exist "${_check[@]}" && touch ../"build_successful${MSYSTEM}_gifski"
-            unset audio_codecs image_demuxers gifski_ffmpeg_opts
+            unset audio_codecs image_demuxers gifski_ffmpeg_opts userflags
         fi
         old_PKG_CONFIG_PATH=$PKG_CONFIG_PATH
         PKG_CONFIG_PATH=$LOCALDESTDIR/opt/gifskiffmpeg/lib/pkgconfig:$LOCALDESTDIR/opt/gifskiffmpeg/share/pkgconfig:$PKG_CONFIG_PATH
@@ -1470,17 +1472,19 @@ if { { [[ $ffmpeg != no ]] && enabled libvpx; } || [[ $vpx = y ]]; } &&
     grep_or_sed sys/timeb.h vp8/common/threading.h \
         '/<semaphore.h>/ i\#include <sys/timeb.h>'
     create_build_dir
+    get_custom_flags userflags
     [[ $ffmpeg = sharedlibs ]] || extracommands+=(--enable-{vp9-postproc,vp9-highbitdepth})
     get_external_opts extracommands
-    config_path=.. do_configure --target="x86_64-win64-gcc" \
+    ( [[ -n $userflags ]] && export "${userflags[@]}";
+        config_path=.. do_configure --target="x86_64-win64-gcc" \
         --disable-{shared,unit-tests,docs,install-bins} \
-        "${extracommands[@]}"
+        "${extracommands[@]}" )
     sed -i 's;HAVE_GNU_STRIP=yes;HAVE_GNU_STRIP=no;' -- ./*.mk
     do_make
     do_makeinstall
     [[ $standalone = y || $av1an = y ]] && do_install vpx{enc,dec}.exe bin-video/
     do_checkIfExist
-    unset extracommands
+    unset extracommands userflags
 else
     pc_exists vpx || do_removeOption --enable-libvpx
 fi
@@ -2032,28 +2036,32 @@ if [[ $x264 != no ]] ||
             do_uninstall "$LOCALDESTDIR"/opt/lightffmpeg
             [[ -f config.mak ]] && log "distclean" make distclean
             create_build_dir light
+            get_custom_flags userflags
             if [[ $x264 = fullv ]]; then
                 mapfile -t audio_codecs < <(
                     sed -n '/audio codecs/,/external libraries/p' ../libavcodec/allcodecs.c |
                     sed -n 's/^[^#]*extern.* *ff_\([^ ]*\)_decoder;/\1/p')
-                config_path=.. LDFLAGS+=" -L$MINGW_PREFIX/lib" \
+                ( [[ -n $userflags ]] && export "${userflags[@]}";
+                    config_path=.. LDFLAGS+=" -L$MINGW_PREFIX/lib" \
                     do_configure "${FFMPEG_BASE_OPTS[@]}" \
                     --prefix="$LOCALDESTDIR/opt/lightffmpeg" \
                     --disable-{programs,devices,filters,encoders,muxers,debug,sdl2,network,protocols,doc} \
                     --enable-protocol=file,pipe \
                     --disable-decoder="$(IFS=, ; echo "${audio_codecs[*]}")" --enable-gpl \
                     --disable-bsf=aac_adtstoasc,text2movsub,noise,dca_core,mov2textsub,mp3_header_decompress \
-                    --disable-autodetect --enable-{lzma,bzlib,zlib}
+                    --disable-autodetect --enable-{lzma,bzlib,zlib} )
                 unset audio_codecs
             else
-                config_path=.. LDFLAGS+=" -L$MINGW_PREFIX/lib" \
+                ( [[ -n $userflags ]] && export "${userflags[@]}";
+                    config_path=.. LDFLAGS+=" -L$MINGW_PREFIX/lib" \
                     do_configure "${FFMPEG_BASE_OPTS[@]}" \
                     --prefix="$LOCALDESTDIR/opt/lightffmpeg" \
-                    --disable-{programs,devices,filters,encoders,muxers,debug,sdl2,doc} --enable-gpl
+                    --disable-{programs,devices,filters,encoders,muxers,debug,sdl2,doc} --enable-gpl )
             fi
             do_makeinstall
             files_exist "${_check[@]}" && touch "build_successful${MSYSTEM}_light"
             unset_extra_script
+            unset userflags
 
             _deps=("$zlib_dir"/lib/libz.a)
             _check=("$LOCALDESTDIR"/opt/lightffmpeg/lib/pkgconfig/ffms2.pc bin-video/ffmsindex.exe)
@@ -2087,11 +2095,14 @@ if [[ $x264 != no ]] ||
                 [[ -f config.mak ]] && log "distclean" make distclean
                 do_uninstall "${_check[@]}"
                 create_build_dir
-                log configure ../configure --prefix="$LOCALDESTDIR/opt/lightffmpeg" \
+                get_custom_flags userflags
+                ( [[ -n $userflags ]] && export "${userflags[@]}";
+                    log configure ../configure --prefix="$LOCALDESTDIR/opt/lightffmpeg" \
                     --extra-cflags="-I$LOCALDESTDIR/opt/lightffmpeg/include" \
-                    --extra-ldflags="-L$LOCALDESTDIR/opt/lightffmpeg/lib"
+                    --extra-ldflags="-L$LOCALDESTDIR/opt/lightffmpeg/lib" )
                 do_make install-lib
                 do_checkIfExist
+                unset userflags
             fi
             cd_safe "$LOCALBUILDDIR"/x264-git
         else
@@ -2120,15 +2131,17 @@ if [[ $x264 != no ]] ||
         do_uninstall "${_check[@]}"
         check_custom_patches
         create_build_dir
+        get_custom_flags userflags
         extra_script pre configure
-        PKGCONFIG="$PKG_CONFIG" CFLAGS="${CFLAGS// -O2 / }" \
-            log configure ../configure "${extracommands[@]}"
+        ( [[ -n $userflags ]] && export "${userflags[@]}";
+            PKGCONFIG="$PKG_CONFIG" CFLAGS="${CFLAGS// -O2 / }" \
+            log configure ../configure "${extracommands[@]}" )
         extra_script post configure
         do_make
         do_makeinstall
         do_checkIfExist
         PKG_CONFIG_PATH=$old_PKG_CONFIG_PATH
-        unset extracommands x264_build old_PKG_CONFIG_PATH
+        unset extracommands x264_build old_PKG_CONFIG_PATH userflags
     fi
     unset _bitdepth
 else
@@ -2149,14 +2162,17 @@ if { [[ $x265 != n ]] || { [[ $ffmpeg != no ]] && enabled libx265; }; } &&
 
     do_x265_cmake() {
         do_print_progress "Building $1" && shift 1
+        get_custom_flags userflags
         extra_script pre cmake
-        log "cmake" cmake "$(get_first_subdir -f)/source" -G Ninja \
-        -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-        -DCMAKE_INSTALL_PREFIX="$LOCALDESTDIR" -DBIN_INSTALL_DIR="$LOCALDESTDIR/bin-video" \
-        -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DHIGH_BIT_DEPTH=ON \
-        -DENABLE_HDR10_PLUS=ON -DCMAKE_CXX_COMPILER="$LOCALDESTDIR/bin/${CXX#ccache }.bat" \
-        -DCMAKE_TOOLCHAIN_FILE="$LOCALDESTDIR/etc/toolchain.cmake" "$@"
+        ( [[ -n $userflags ]] && export "${userflags[@]}";
+            log "cmake" cmake "$(get_first_subdir -f)/source" -G Ninja \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DCMAKE_INSTALL_PREFIX="$LOCALDESTDIR" -DBIN_INSTALL_DIR="$LOCALDESTDIR/bin-video" \
+            -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DHIGH_BIT_DEPTH=ON \
+            -DENABLE_HDR10_PLUS=ON -DCMAKE_CXX_COMPILER="$LOCALDESTDIR/bin/${CXX#ccache }.bat" \
+            -DCMAKE_TOOLCHAIN_FILE="$LOCALDESTDIR/etc/toolchain.cmake" "$@" )
         extra_script post cmake
+        unset userflags
         do_ninja
     }
     [[ $standalone = y || $av1an = y ]] && cli=-DENABLE_CLI=ON
@@ -2769,15 +2785,18 @@ if [[ $ffmpeg != no ]]; then
             do_uninstall bin-video/ffmpegSHARED "${_uninstall[@]}"
             [[ -f config.mak ]] && log "distclean" make distclean
             create_build_dir shared
-            config_path=.. CFLAGS="${ffmpeg_cflags:-$CFLAGS}" \
-            LDFLAGS+=" -L$LOCALDESTDIR/lib -L$MINGW_PREFIX/lib" \
+            get_custom_flags userflags
+            ( [[ -n $userflags ]] && export "${userflags[@]}";
+                config_path=.. CFLAGS="${ffmpeg_cflags:-$CFLAGS}" \
+                LDFLAGS+=" -L$LOCALDESTDIR/lib -L$MINGW_PREFIX/lib" \
                 do_configure \
-                --disable-static --enable-shared "${FFMPEG_OPTS_SHARED[@]}"
+                --disable-static --enable-shared "${FFMPEG_OPTS_SHARED[@]}" )
             # cosmetics
             sed -ri "s/ ?--($sedflags)=(\S+[^\" ]|'[^']+')//g" config.h
             do_make && do_makeinstall
             cd_safe ..
             files_exist "${_check[@]}" && touch "build_successful${MSYSTEM}_shared"
+            unset userflags
         fi
 
         # static
@@ -2796,16 +2815,19 @@ if [[ $ffmpeg != no ]]; then
             fi
             do_uninstall bin-video/ff{mpeg,play,probe}.exe{,.debug} "${_uninstall[@]}"
             create_build_dir static
-            config_path=.. CFLAGS="${ffmpeg_cflags:-$CFLAGS}" \
-            cc=$CC cxx=$CXX LDFLAGS+=" -L$LOCALDESTDIR/lib -L$MINGW_PREFIX/lib" \
+            get_custom_flags userflags
+            ( [[ -n $userflags ]] && export "${userflags[@]}";
+                config_path=.. CFLAGS="${ffmpeg_cflags:-$CFLAGS}" \
+                cc=$CC cxx=$CXX LDFLAGS+=" -L$LOCALDESTDIR/lib -L$MINGW_PREFIX/lib" \
                 do_configure \
-                --bindir="$LOCALDESTDIR/bin-video" "${FFMPEG_OPTS[@]}"
+                --bindir="$LOCALDESTDIR/bin-video" "${FFMPEG_OPTS[@]}" )
             # cosmetics
             sed -ri "s/ ?--($sedflags)=(\S+[^\" ]|'[^']+')//g" config.h
             do_make && do_makeinstall
             ! disabled_any debug "debug=gdb" &&
                 create_debug_link "$LOCALDESTDIR"/bin-video/ff{mpeg,probe,play}.exe
             cd_safe ..
+            unset userflags
         fi
         do_checkIfExist
         [[ -f $LOCALDESTDIR/bin-video/ffmpeg.exe ]] &&
@@ -2945,9 +2967,11 @@ if [[ $mpv != n ]] && pc_exists libavcodec libavformat libswscale libavfilter; t
             _check+=(bin-global/mujs.exe)
             sed -i "s;-lreadline;$($PKG_CONFIG --libs readline);g" Makefile
         fi
+        get_custom_flags userflags
         extra_script pre make
-        TEMP="${TEMP:-/tmp}" CPATH="${CPATH:-}" log "make" "$(command -v make)" \
-            "${mujs_targets[@]}" prefix="$LOCALDESTDIR" bindir="$LOCALDESTDIR/bin-global"
+        ( [[ -n $userflags ]] && export "${userflags[@]}";
+            TEMP="${TEMP:-/tmp}" CPATH="${CPATH:-}" log "make" "$(command -v make)" \
+            "${mujs_targets[@]}" prefix="$LOCALDESTDIR" bindir="$LOCALDESTDIR/bin-global" )
         extra_script post make
         extra_script pre install
         [[ $standalone != n ]] && do_install build/release/mujs "$LOCALDESTDIR/bin-global"
@@ -2957,7 +2981,7 @@ if [[ $mpv != n ]] && pc_exists libavcodec libavformat libswscale libavfilter; t
         extra_script post install
         grep_or_sed "Requires.private:" "$LOCALDESTDIR/lib/pkgconfig/mujs.pc" \
             's;Version:.*;&\nRequires.private: readline;'
-        unset mujs_targets
+        unset mujs_targets userflags
         do_checkIfExist
     fi
 
@@ -3081,7 +3105,9 @@ if [[ $cyanrip = y ]]; then
                 fi
             )
             create_build_dir cyan
-            config_path=.. do_configure "${FFMPEG_BASE_OPTS[@]}" \
+            get_custom_flags userflags
+            ( [[ -n $userflags ]] && export "${userflags[@]}";
+                config_path=.. do_configure "${FFMPEG_BASE_OPTS[@]}" \
                 --prefix="$LOCALDESTDIR/opt/cyanffmpeg" \
                 --disable-{programs,devices,filters,decoders,hwaccels,encoders,muxers} \
                 --disable-{debug,protocols,demuxers,parsers,doc,swscale,network} \
@@ -3093,9 +3119,10 @@ if [[ $cyanrip = y ]]; then
                 --enable-demuxer=image2,singlejpeg \
                 --enable-{bzlib,zlib,lzma,iconv} \
                 --enable-filter=hdcd \
-                "${cyan_ffmpeg_opts[@]}"
+                "${cyan_ffmpeg_opts[@]}" )
             do_makeinstall
             files_exist "${_check[@]}" && touch ../"build_successful${MSYSTEM}_cyan"
+            unset userflags
         fi
         unset cyan_ffmpeg_opts
         PKG_CONFIG_PATH=$LOCALDESTDIR/opt/cyanffmpeg/lib/pkgconfig:$LOCALDESTDIR/opt/cyanffmpeg/share/pkgconfig:$PKG_CONFIG_PATH
