@@ -103,7 +103,7 @@ if not exist %build% mkdir %build%
 set msyspackages=autoconf-archive autogen base base-devel dos2unix filesystem msys2-runtime pacutils ^
 winpty
 
-set mingwpackages=7zip autotools ccache cmake dlfcn git meson nasm ninja toolchain
+set basepackages=7zip autotools ccache cmake dlfcn git meson nasm ninja toolchain
 
 :: built-ins
 set ffmpeg_options_builtin=--disable-autodetect amf bzlib cuda cuda-llvm cuvid d3d11va d3d12va ^
@@ -142,11 +142,11 @@ set mpv_options_basic="-Dlua=luajit"
 set mpv_options_full=dvdnav cdda #egl-angle #html-build ^
 #pdf-build openal sdl2-gamepad sdl2-audio sdl2-video
 
-set iniOptions=license2 vpx2 x2643 x2653 other265 flac fdkaac mediainfo ^
+set iniOptions=msysEnv license2 vpx2 x2643 x2653 other265 flac fdkaac mediainfo ^
 soxB ffmpegB2 ffmpegUpdate ffmpegChoice ffmpegKeepLegacyOpts openh264 mp4box rtmpdump mpv ^
 cores deleteSource strip pack logging bmx standalone updateSuite av1an aom faac exhale ^
 curl cyanrip2 rav1e ripgrep dav1d libavif libheif uvg266 jq dssim gifski avs2 dovitool ^
-hdr10plustool timeStamp noMintty ccache svthevc svtav1 svtvp9 xvc jo vlc CC jpegxl jpegli vvenc vvdec ^
+hdr10plustool timeStamp noMintty ccache svthevc svtav1 svtvp9 xvc jo vlc jpegxl jpegli vvenc vvdec ^
 zlib2 ffmpegPath pkgUpdateTime pacmanMirror
 @rem re-add autouploadlogs if we find some way to upload to github directly instead
 
@@ -177,6 +177,26 @@ for %%a in (%iniOptions%) do if [0]==[!%%aINI!] set deleteIni=1 && goto :endINIc
 endlocal & set deleteIni=%deleteIni%
 
 if %deleteINI%==1 echo.[compiler list] >"%ini%"
+
+:selectSystem
+if [0]==[%msysEnvINI%] (
+     echo -------------------------------------------------------------------------------
+     echo -------------------------------------------------------------------------------
+     echo.
+     echo. Select the build target system:
+     echo. 1 = UCRT64 [recommended]
+     echo. 2 = CLANG64
+     echo.
+     echo -------------------------------------------------------------------------------
+     echo -------------------------------------------------------------------------------
+    set /P selectSystem="Build System: "
+) else set selectSystem=%msysEnvINI%
+ 
+if "%selectSystem%"=="" GOTO selectSystem
+if %selectSystem%==1 set "msysEnv=UCRT64"
+if %selectSystem%==2 set "msysEnv=CLANG64"
+if %selectSystem% GTR 2 GOTO selectSystem
+if %deleteINI%==1 echo.msysEnv=^%selectSystem%>>%ini%
 
 :ffmpeglicense
 if [0]==[%license2INI%] (
@@ -1386,28 +1406,6 @@ if %buildzlib%==5 set "zlib=n"
 if %buildzlib% GTR 5 GOTO zlib
 if %deleteINI%==1 echo.zlib2=^%buildzlib%>>%ini%
 
-:CC
-if [0]==[%CCINI%] (
-    echo -------------------------------------------------------------------------------
-    echo -------------------------------------------------------------------------------
-    echo.
-    echo. Use clang instead of gcc (C compiler^)?
-    echo. Experimental and possibly broken due to gcc assumptions
-    echo. 1 = Yes
-    echo. 2 = No [Recommended]
-    echo.
-    echo.
-    echo -------------------------------------------------------------------------------
-    echo -------------------------------------------------------------------------------
-    set /P buildCC="Build using clang: "
-) else set buildCC=%CCINI%
-
-if "%buildCC%"=="" GOTO CC
-if %buildCC%==1 set "CC=clang"
-if %buildCC%==2 set "CC=gcc"
-if %buildCC% GTR 2 GOTO CC
-if %deleteINI%==1 echo.CC=^%buildCC%>>%ini%
-
 :numCores
 if %NUMBER_OF_PROCESSORS% EQU 1 ( set coreHalf=1 ) else set /a coreHalf=%NUMBER_OF_PROCESSORS%/2
 if [0]==[%coresINI%] (
@@ -1765,7 +1763,7 @@ if not exist %instdir%\mintty.lnk (
 
     powershell -NoProfile -Noninteractive -Command ^
         "$msys = Join-Path $env:instdir 'msys64';" ^
-        "$msystem = if ($env:CC -eq 'clang') { 'clang64' } else { 'ucrt64' };" ^
+        "$msystem = if ($env:msysEnv -eq 'CLANG64') { 'clang64' } else { 'UCRT64' };" ^
         "$link = (New-Object -ComObject WScript.Shell).CreateShortcut(" ^
         "    (Join-Path $env:instdir 'mintty.lnk'));" ^
         "$link.Arguments = '-full-path -{0} -where ..' -f $msystem;" ^
@@ -1778,7 +1776,8 @@ if not exist %instdir%\mintty.lnk (
 )
 
 rem createFolders
-call :createBaseFolders
+if %msysEnv%==CLANG64 call :createBaseFolders clang
+if %msysEnv%==UCRT64 call :createBaseFolders ucrt
 
 rem checkFstab
 set "removefstab=no"
@@ -1803,7 +1802,8 @@ if not [%removefstab%]==[no] (
         echo.%instdir%\build\ /build ntfs binary,posix=0,noacl,user 0 0
         echo.%instdir%\msys64\ucrt64\ /ucrt64 ntfs binary,posix=0,noacl,user 0 0
         echo.%instdir%\msys64\clang64\ /clang64 ntfs binary,posix=0,noacl,user 0 0
-        echo.%instdir%\local64\ /local64 ntfs binary,posix=0,noacl,user 0 0
+        echo.%instdir%\local64-clang\ /local64-clang ntfs binary,posix=0,noacl,user 0 0
+        echo.%instdir%\local64-ucrt\ /local64-ucrt ntfs binary,posix=0,noacl,user 0 0
     )>"%instdir%\msys64\etc\fstab."
 )
 
@@ -1862,14 +1862,19 @@ if not exist %instdir%\msys64\usr\bin\make.exe (
 for %%i in (%instdir%\msys64\usr\ssl\cert.pem) do if %%~zi==0 call :runBash cert.log update-ca-trust
 
 rem installmingw
-rem extra package for clang
-if %CC%==clang (
-    set "mingwpackages=%mingwpackages% gcc-compat"
+set "ucrtpackages=%basepackages%"
+set "clangpackages=%basepackages% gcc-compat"
+if %msysEnv%==CLANG64 (
+    if exist "%instdir%\msys64\etc\pac-clang.pk" del "%instdir%\msys64\etc\pac-clang.pk"
+    for %%i in (%clangpackages%) do echo.%%i>>%instdir%\msys64\etc\pac-clang.pk
+    call :getmingw
+    if exist "%build%\clang.sh" del %build%\clang.sh
+) else (
+    if exist "%instdir%\msys64\etc\pac-ucrt.pk" del "%instdir%\msys64\etc\pac-ucrt.pk"
+    for %%i in (%ucrtpackages%) do echo.%%i>>%instdir%\msys64\etc\pac-ucrt.pk
+    call :getmingw
+    if exist "%build%\ucrt.sh" del %build%\ucrt.sh
 )
-if exist "%instdir%\msys64\etc\pac-mingw.pk" del "%instdir%\msys64\etc\pac-mingw.pk"
-for %%i in (%mingwpackages%) do echo.%%i>>%instdir%\msys64\etc\pac-mingw.pk
-call :getmingw
-if exist "%build%\mingw.sh" del %build%\mingw.sh
 
 rem updatebase
 echo.-------------------------------------------------------------------------------
@@ -1904,7 +1909,8 @@ rem ------------------------------------------------------------------
 rem write config profiles:
 rem ------------------------------------------------------------------
 
-call :writeProfile
+if %msysEnv%==CLANG64 call :writeProfile clang
+if %msysEnv%==UCRT64 call :writeProfile ucrt
 
 rem update
 if exist "%instdir%\build\updated.log" (
@@ -1913,7 +1919,7 @@ if exist "%instdir%\build\updated.log" (
     set needsupdate=yes
 )
 if defined needsupdate (
-    call :runBash update.log /build/media-suite_update.sh --CC="%CC%"
+    call :runBash update.log /build/media-suite_update.sh --msysEnv=%msysEnv%
     powershell -noprofile -command "[datetimeoffset]::now.tounixtimeseconds()" > %instdir%\build\updated.log
 )
 
@@ -1934,7 +1940,8 @@ rem loginProfile
 if exist %instdir%\msys64\etc\profile.pacnew ^
     move /y %instdir%\msys64\etc\profile.pacnew %instdir%\msys64\etc\profile
 (
-    echo.source /local64/etc/profile2.local
+    if %msysEnv%==CLANG64 echo.source /local64-clang/etc/profile2.local
+    if %msysEnv%==UCRT64 echo.source /local64-ucrt/etc/profile2.local
     echo.case $- in
     echo.*i*^) ;;
     echo.*^) export LANG=en_US.UTF-8 ;;
@@ -1950,7 +1957,7 @@ if exist %build%\compilation_failed del %build%\compilation_failed
 if exist %build%\fail_comp del %build%\compilation_failed
 
 endlocal & (
-set compileArgs=--suite=yes --cpuCount=%cpuCount% ^
+set compileArgs=--suite=yes --cpuCount=%cpuCount% --msysEnv=%msysEnv% ^
 --deleteSource=%deleteSource% --mp4box=%mp4box% --vpx=%vpx2% --x264=%x264% --x265=%x265% ^
 --other265=%other265% --flac=%flac% --fdkaac=%fdkaac% --mediainfo=%mediainfo% --sox=%sox% ^
 --ffmpeg=%ffmpeg% --ffmpegUpdate=%ffmpegUpdate% --ffmpegChoice=%ffmpegChoice% --ffmpegKeepLegacyOpts=%ffmpegKeepLegacyOpts% --openh264=%openh264% ^
@@ -1964,7 +1971,6 @@ set compileArgs=--suite=yes --cpuCount=%cpuCount% ^
 --ffmpegPath=%ffmpegPath% --exitearly=%MABS_EXIT_EARLY%
     @REM --autouploadlogs=%autouploadlogs%
     set "noMintty=%noMintty%"
-    if %CC%==clang ( set "MSYSTEM=CLANG64" ) else set "MSYSTEM=UCRT64"
     set "MSYS2_PATH_TYPE=inherit"
     if %noMintty%==y set "PATH=%PATH%"
     set "build=%build%"
@@ -1975,7 +1981,7 @@ if %noMintty%==y (
 ) else (
     if exist %build%\compile.log del %build%\compile.log
     start "compile" /I /LOW %CD%\msys64\usr\bin\mintty.exe -i /msys2.ico -t "media-autobuild_suite" ^
-    --log 2>&1 %build%\compile.log /bin/env MSYSTEM=%MSYSTEM% MSYS2_PATH_TYPE=inherit ^
+    --log 2>&1 %build%\compile.log /bin/env MSYSTEM=%msysEnv% MSYS2_PATH_TYPE=inherit ^
     /usr/bin/bash ^
     --login /build/media-suite_compile.sh %compileArgs%
 )
@@ -1985,29 +1991,35 @@ endlocal
 goto :EOF
 
 :createBaseFolders
-if not exist %instdir%\local64\share (
+if not exist %instdir%\local64-%1\share (
     echo.-------------------------------------------------------------------------------
-    echo.creating 64-bit install folders
+    echo.creating 64-bit %1 install folders
     echo.-------------------------------------------------------------------------------
-    mkdir %instdir%\local64 2>NUL
-    mkdir %instdir%\local64\bin 2>NUL
-    mkdir %instdir%\local64\bin-audio 2>NUL
-    mkdir %instdir%\local64\bin-global 2>NUL
-    mkdir %instdir%\local64\bin-video 2>NUL
-    mkdir %instdir%\local64\etc 2>NUL
-    mkdir %instdir%\local64\include 2>NUL
-    mkdir %instdir%\local64\lib 2>NUL
-    mkdir %instdir%\local64\lib\pkgconfig 2>NUL
-    mkdir %instdir%\local64\share 2>NUL
+    mkdir %instdir%\local64-%1 2>NUL
+    mkdir %instdir%\local64-%1\bin 2>NUL
+    mkdir %instdir%\local64-%1\bin-audio 2>NUL
+    mkdir %instdir%\local64-%1\bin-global 2>NUL
+    mkdir %instdir%\local64-%1\bin-video 2>NUL
+    mkdir %instdir%\local64-%1\etc 2>NUL
+    mkdir %instdir%\local64-%1\include 2>NUL
+    mkdir %instdir%\local64-%1\lib 2>NUL
+    mkdir %instdir%\local64-%1\lib\pkgconfig 2>NUL
+    mkdir %instdir%\local64-%1\share 2>NUL
 )
 goto :EOF
 
 :writeProfile
+set destname=
+if %1==clang (
+    set destname=local64-clang
+) else if %1==ucrt (
+    set destname=local64-ucrt
+)
 (
     echo.#!/usr/bin/bash
-    if %CC%==clang (
+    if %1==clang (
         echo.MSYSTEM=CLANG64
-    ) else (
+    ) else if %1==ucrt (
         echo.MSYSTEM=UCRT64
     )
     echo.source /etc/msystem
@@ -2015,14 +2027,14 @@ goto :EOF
     echo.# package build directory
     echo.export LOCALBUILDDIR='/build'
     echo.# package installation prefix
-    echo.export LOCALDESTDIR='/local64'
+    echo.export LOCALDESTDIR='/%destname%'
     echo.
     echo.bits='64bit'
     echo.
     echo.export CONFIG_SITE=/etc/config.site
     echo.alias dir='ls -la --color=auto'
     echo.alias ls='ls --color=auto'
-    if %CC%==clang (
+    if %1==clang (
         echo.export CC="ccache clang"
         echo.export CXX="ccache clang++"
         echo.export AR="llvm-ar"
@@ -2083,8 +2095,8 @@ goto :EOF
     echo.export LANG PATH PS1 HOME
     echo.stty susp undef
     echo.test -f "$LOCALDESTDIR/etc/custom_profile" ^&^& source "$LOCALDESTDIR/etc/custom_profile"
-)>%instdir%\local64\etc\profile2.local
-%instdir%\msys64\usr\bin\dos2unix -q %instdir%\local64\etc\profile2.local
+)>%instdir%\%destname%\etc\profile2.local
+%instdir%\msys64\usr\bin\dos2unix -q %instdir%\%destname%\etc\profile2.local
 goto :EOF
 
 :writeFFmpegOption
@@ -2143,32 +2155,33 @@ goto :EOF
 :getmingw
 setlocal
 set found=0
-if %CC%==clang (
+if %msysEnv%==CLANG64 (
     set "compiler=%instdir%\msys64\clang64\bin\clang.exe"
-) else set "compiler=%instdir%\msys64\ucrt64\bin\gcc.exe"
+    set prefix=mingw-w64-clang-x86_64-
+    set pacname=clang
+) else if %msysEnv%==UCRT64 (
+    set "compiler=%instdir%\msys64\ucrt64\bin\gcc.exe"
+    set prefix=mingw-w64-ucrt-x86_64-
+    set pacname=ucrt
+)
 if exist %compiler% set found=1
 if %found%==1 GOTO :EOF
 echo.-------------------------------------------------------------------------------
-echo.install 64-bit compiler
+echo.install %msysEnv% compiler
 echo.-------------------------------------------------------------------------------
-if %CC%==clang (
-    set prefix=mingw-w64-clang-x86_64-
-) else (
-    set prefix=mingw-w64-ucrt-x86_64-
-)
 (
-    echo.printf '\033]0;install 64-bit compiler\007'
-    echo.for i in 1 2 3; do sed 's/^^/%prefix%/g' /etc/pac-mingw.pk ^| xargs pacman -S --noconfirm --ask=20 --needed ^&^& break; done
+    echo.printf '\033]0;install %msysEnv% compiler\007'
+    echo.for i in 1 2 3; do sed 's/^^/%prefix%/g' /etc/pac-%pacname%.pk ^| xargs pacman -S --noconfirm --ask=20 --needed ^&^& break; done
     echo.sleep 3
     echo.exit
-)>%build%\mingw.sh
-call :runBash mingw64.log /build/mingw.sh
+)>%build%\%pacname%.sh
+call :runBash %pacname%64.log /build/%pacname%.sh
 
 if exist %compiler% set found=1
 if %found%==0 (
     echo -------------------------------------------------------------------------------
     echo.
-    echo.MinGW 64-bit compiler isn't installed; maybe the download didn't work
+    echo.%msysEnv% compiler isn't installed; maybe the download didn't work
     echo.Do you want to try it again?
     echo.
     echo -------------------------------------------------------------------------------

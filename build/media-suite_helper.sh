@@ -89,7 +89,7 @@ do_print_progress() {
 }
 
 set_title() {
-    printf '\033]0;media-autobuild_suite  %s\a' "($bits)${1:+: $1}"
+    printf '\033]0;media-autobuild_suite  %s\a' "($MSYSTEM)${1:+: $1}"
 }
 
 do_exit_prompt() {
@@ -300,14 +300,14 @@ do_vcs() {
 
     if [[ $oldHead != "$newHead" || -f custom_updated ]]; then
         touch recently_updated
-        rm -f ./build_successful64bit{,_*}
+        rm -f ./build_successful$MSYSTEM{,_*}
         {
             echo "$vcsFolder"
             git log --no-merges --pretty="%ci: %an - %h%n    %s" "$oldHead..$newHead"
             echo
         } >> "$LOCALBUILDDIR/newchangelog"
         do_print_status "┌ $vcsFolder git" "$orange" "Updates found"
-    elif [[ -f recently_updated && ! -f build_successful$bits${flavor:+_$flavor} ]]; then
+    elif [[ -f recently_updated && ! -f build_successful$MSYSTEM${flavor:+_$flavor} ]]; then
         do_print_status "┌ $vcsFolder git" "$orange" "Recently updated"
     elif [[ -n ${vcsCheck[*]} ]] && ! files_exist "${vcsCheck[@]}"; then
         do_print_status "┌ $vcsFolder git" "$orange" "Files missing"
@@ -493,7 +493,7 @@ do_extract() {
     [[ -z $dirName ]] && dirName=$(guess_dirname "$archive")
     if [[ $dirName != "." && -d $dirName ]]; then
         if [[ $suiteMode == yes && ! -f \
-            "$dirName/build_successful64bit${flavor:+_$flavor}" ]]; then
+            "$dirName/build_successful$MSYSTEM${flavor:+_$flavor}" ]]; then
             rm -rf "$dirName"
         fi
     elif [[ -d $dirName ]]; then
@@ -586,7 +586,7 @@ do_pack() {
 
 do_zipman() {
     local file files
-    local man_dirs=(/local64/share/man)
+    local man_dirs=(/local64-{clang,ucrt}/share/man)
     files=$(find "${man_dirs[@]}" -type f \! -name "*.gz" \! -name "*.db" \! -name "*.bz2" 2> /dev/null)
     for file in $files; do
         gzip -9 -n -f "$file"
@@ -599,7 +599,7 @@ do_checkIfExist() {
     local packetName
     packetName="$(get_first_subdir)"
     local packageDir="${LOCALBUILDDIR}/${packetName}"
-    local buildSuccessFile="${packageDir}/build_successful${bits}"
+    local buildSuccessFile="${packageDir}/build_successful${MSYSTEM}"
     local dry="${dry:-n}"
     local check=()
     if [[ -n $1 ]]; then
@@ -814,8 +814,8 @@ do_getFFmpegConfig() {
         [[ $ffmpegChoice == f && $openh264 == source ]] && FFMPEG_DEFAULT_OPTS+=(--enable-libopenh264)
         echo "Imported default FFmpeg options from .bat"
     else
-        if [[ -f "$LOCALBUILDDIR/ffmpeg_options_$bits.txt" ]]; then
-            IFS=$'\n' read -d '' -r -a FFMPEG_DEFAULT_OPTS < <(do_readoptionsfile "$LOCALBUILDDIR/ffmpeg_options_$bits.txt")
+        if [[ -f "$LOCALBUILDDIR/ffmpeg_options_$MSYSTEM.txt" ]]; then
+            IFS=$'\n' read -d '' -r -a FFMPEG_DEFAULT_OPTS < <(do_readoptionsfile "$LOCALBUILDDIR/ffmpeg_options_$MSYSTEM.txt")
         else
             IFS=$'\n' read -d '' -r -a FFMPEG_DEFAULT_OPTS < <(do_readoptionsfile "$LOCALBUILDDIR/ffmpeg_options.txt")
         fi
@@ -1484,7 +1484,7 @@ create_build_dir() {
     done
     shift $((OPTIND - 1))
 
-    build_dir="${build_root:+$build_root/}build${1:+-$1}-$bits"
+    build_dir="${build_root:+$build_root/}build${1:+-$1}-$MSYSTEM"
     [[ -z $build_root && -d ../$build_dir ]] && cd_safe ..
 
     if [[ -d $build_dir && ! -f $(get_first_subdir -f)/do_not_clean ]]; then
@@ -1636,7 +1636,7 @@ do_pacman_resolve_pkgs() (
 
 do_pacman_install() (
     prefix=$MINGW_PACKAGE_PREFIX-
-    file=/etc/pac-mingw-extra.pk
+    file=/etc/pac-${MSYSTEM//[0-9]}-extra.pk
     while true; do
         case "$1" in
         -m)
@@ -2014,7 +2014,7 @@ clean_suite() {
     do_simple_print -p "${orange}Deleting status files...${reset}"
     cd_safe "$LOCALBUILDDIR" > /dev/null
     find . -maxdepth 2 -name recently_updated -delete
-    find . -maxdepth 2 -regex ".*build_successful64bit\(_\\w+\)?\$" -delete
+    find . -maxdepth 2 -regex ".*build_successful\(CLANG\|UCRT\)64\(_\\w+\)?\$" -delete
     echo -e "\\n\\t${green}Zipping man files...${reset}"
     do_zipman
 
@@ -2036,7 +2036,7 @@ clean_suite() {
         fi
     fi
 
-    rm -f {firstrun,firstUpdate,secondUpdate,pacman,mingw64}.log diagnostics.txt \
+    rm -f {firstrun,firstUpdate,secondUpdate,pacman,clang64,ucrt64}.log diagnostics.txt \
         logs.zip _to_remove ./*.stripped.log
 
     [[ -f last_run ]] && mv last_run last_successful_run && touch last_successful_run
@@ -2243,14 +2243,14 @@ fix_cmake_crap_exports() {
     declare -a _cmakefiles
 
     _mixeddestdir="$(cygpath -m "$LOCALDESTDIR")"
-    mapfile -t _cmakefiles < <(grep -Plr '\w:/[\w/]*local(?:32|64)' "$_dir"/*.cmake)
+    mapfile -t _cmakefiles < <(grep -Plr '\w:/[\w/]*local64-(?:clang|ucrt)' "$_dir"/*.cmake)
 
     # noop if array is empty
     test ${#_cmakefiles[@]} -lt 1 && return
 
     for _cmakefile in "${_cmakefiles[@]}"; do
         # find at least one
-        _oldDestDir="$(grep -oP -m1 '\w:/[\w/]*local(?:32|64)' "$_cmakefile")"
+        _oldDestDir="$(grep -oP -m1 '\w:/[\w/]*local64-(?:clang|ucrt)' "$_cmakefile")"
 
         # noop if there's no expected install prefix found
         [[ -z $_oldDestDir ]] && continue
@@ -2258,7 +2258,7 @@ fix_cmake_crap_exports() {
         [[ $_mixeddestdir == "$_oldDestDir" ]] && continue
 
         # use perl for the matching and replacing, a bit simpler than with sed
-        perl -i -p -e 's;([A-Z]:/.*?)local(?:32|64);'"$_mixeddestdir"'\2;' "$_cmakefile"
+        perl -i -p -e 's;([A-Z]:/.*?)local64-(?:clang|ucrt);'"$_mixeddestdir"'\2;' "$_cmakefile"
     done
 }
 
@@ -2430,7 +2430,7 @@ _pre_cmake(){
     # Downloads the patch and then applies the patch
     #do_patch "https://gist.githubusercontent.com/1480c1/9fa9292afedadcea2b3a3e067e96dca2/raw/50a3ed39543d3cf21160f9ad38df45d9843d8dc5/0001-Example-patch-for-learning-purpose.patch"
     # Change directory to the build folder
-    #cd_safe "build-${bits}"
+    #cd_safe "build-${MSYSTEM}"
 
     # Add additional options to suite's cmake execution
     #cmake_extras=(-DENABLE_SWEET_BUT_BROKEN_FEATURE=on)
