@@ -22,15 +22,15 @@ Running the suite is simple:
 
 ### After the Suite is Done
 
-After the suite is done, the binary files will appear in the local[64|32] folder folders under bin-audio, bin-global, and bin-video.
+After the suite is done, the binary files will appear in the local64-[clang|ucrt] folder folders under bin-audio, bin-global, and bin-video.
 
 To use these, you can either:
 
 - Copy the files in those folders to a folder that is in your environment PATH*.
 - Add the bin-* folders to your environment PATH*.
 - Invoke the programs using their path.
-  - For CMD: `C:\Users\Potatoe>C:\media-autobuild_suite\local64\bin-video\ffmpeg.exe -h`
-  - For Powershell: `PS C:\Users\Potatoe> C:\media-autobuild_suite\local64\bin-video\ffmpeg.exe -h`
+  - For CMD: `C:\Users\Potatoe>C:\media-autobuild_suite\local64-[clang|ucrt]\bin-video\ffmpeg.exe -h`
+  - For Powershell: `PS C:\Users\Potatoe> C:\media-autobuild_suite\local64-[clang|ucrt]\bin-video\ffmpeg.exe -h`
   - Adjust the path to match your situation.
 
 *Note: It is almost always recommended to copy/move the files in the bin-\* folders to somewhere you can easily remember and use as you cannot use them while the suite is updating or compiling.*
@@ -41,6 +41,6 @@ To use these, you can either:
 
 Look at [updating.md](./updating.md) for when you want to update the suite or just rerun the batch script as it will automatically look for updates itself.
 
-If you want to rebuild the programs from scratch at any time due to an error or something else, delete the local[32|64] folder folder and remove any \*-git and \*-svn folders from the build folder. Finally rerun the batch script, it should redownload all of those folders and rebuild into a new local[32|64] folder.
+If you want to rebuild the programs from scratch at any time due to an error or something else, delete the local64-[clang|ucrt] folder folder and remove any \*-git and \*-svn folders from the build folder. Finally rerun the batch script, it should redownload all of those folders and rebuild into a new local64-[clang|ucrt] folder.
 
 If you want to rebuild the suite from scratch completely, in addition to deleting the folders specified above, also delete the msys64 folder and rerun the script. It should at that point redownload and setup the msys2 system again.

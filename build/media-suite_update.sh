@@ -3,12 +3,12 @@
 
 while true; do
     case $1 in
+    --msysEnv=*)
+        msysEnv="${1#*=}"
+         shift
+         ;;
     --update=*)
         update="${1#*=}"
-        shift
-        ;;
-    --CC=*)
-        CC="${1#*=}"
         shift
         ;;
     --)
@@ -120,7 +120,7 @@ extract_pkg_prefix() (
     echo "$MINGW_PACKAGE_PREFIX-"
 )
 
-if [[ -f /etc/pac-base.pk && -f /etc/pac-mingw.pk ]]; then
+if [[ -f /etc/pac-base.pk ]] && [[ -f /etc/pac-clang.pk || -f /etc/pac-ucrt.pk ]]; then
     new=$(mktemp)
     old=$(mktemp)
     echo
@@ -128,14 +128,14 @@ if [[ -f /etc/pac-base.pk && -f /etc/pac-mingw.pk ]]; then
     echo "Checking pacman packages..."
     echo "-------------------------------------------------------------------------------"
     echo
-    case $CC in
-    *clang) prefix=$(extract_pkg_prefix clang64) ;;
-    *) prefix=$(extract_pkg_prefix ucrt64) ;;
+    case $MSYSTEM in
+    CLANG64) prefix=$(extract_pkg_prefix clang64) && pacname=clang ;;
+    *) prefix=$(extract_pkg_prefix ucrt64) && pacname=ucrt ;;
     esac
     {
         pacman -Sgg | sed 's/^/G /'
         pacman -Slq | sed 's/^/P /'
-        sed "s/\r$//;/^\s*$/d;s/^/W $prefix/" /etc/pac-mingw.pk /etc/pac-mingw-extra.pk 2> /dev/null
+        sed "s/\r$//;/^\s*$/d;s/^/W $prefix/" /etc/pac-$pacname.pk /etc/pac-$pacname-extra.pk 2> /dev/null
         sed 's/\r$//;/^\s*$/d;s/^/W /' /etc/pac-base.pk /etc/pac-msys-extra.pk 2> /dev/null
     } | awk '
         $1 == "G" { members[$2] = members[$2] " " $3; next }
@@ -185,7 +185,7 @@ if [[ -f /etc/pac-base.pk && -f /etc/pac-mingw.pk ]]; then
             esac
         done
     fi
-    rm -f /etc/pac-{base,mingw}.pk "$new" "$old"
+    rm -f /etc/pac-{base,clang,ucrt}.pk "$new" "$old"
 fi
 
 if [[ -d "/trunk" ]]; then
